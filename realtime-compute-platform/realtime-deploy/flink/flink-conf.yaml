@@ -1,0 +1,30 @@
+# Flink 集群参考配置
+# 仅用于本地或单机演示，生产环境请按集群规模调整内存、槽位与状态后端
+
+jobmanager.rpc.address: localhost
+jobmanager.rpc.port: 6123
+jobmanager.memory.process.size: 1600m
+
+taskmanager.memory.process.size: 2048m
+taskmanager.numberOfTaskSlots: 2
+
+parallelism.default: 2
+
+# Checkpoint 设置：60 秒一次，最长 5 分钟，最小间隔 30 秒
+execution.checkpointing.interval: 60s
+execution.checkpointing.timeout: 5min
+execution.checkpointing.min-pause: 30s
+
+# 状态后端使用 RocksDB
+state.backend.type: rocksdb
+state.checkpoints.dir: file:///tmp/flink-checkpoints
+state.savepoints.dir: file:///tmp/flink-savepoints
+
+# 重启策略：固定延迟重启，最多 10 次，每次间隔 30 秒
+restart-strategy.type: fixed-delay
+restart-strategy.fixed-delay.attempts: 10
+restart-strategy.fixed-delay.delay: 30s
+
+# 生产环境建议把 checkpoint / savepoint 路径替换为 HDFS 或对象存储，例如：
+# state.checkpoints.dir: s3://realtime/flink/checkpoints
+# state.savepoints.dir: s3://realtime/flink/savepoints

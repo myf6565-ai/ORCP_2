@@ -1,0 +1,87 @@
+# ingestion-service 主配置文件
+# 默认激活 dev profile，可通过 --spring.profiles.active=prod 覆盖
+
+server:
+  port: 18081
+
+spring:
+  application:
+    name: realtime-ingestion-service
+  profiles:
+    active: dev
+
+  # 数据源：连接 OceanBase MySQL 模式实例
+  datasource:
+    driver-class-name: com.oceanbase.jdbc.Driver
+    url: jdbc:oceanbase://127.0.0.1:2881/realtime_db?useUnicode=true&characterEncoding=utf8&rewriteBatchedStatements=true
+    username: realtime_user
+    password: realtime_pwd
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  # Kafka 消费者配置：关闭自动提交、采用手动 ack
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+    consumer:
+      group-id: realtime-ingestion-group
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 500
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        isolation.level: read_committed
+    listener:
+      ack-mode: manual_immediate
+      concurrency: 3
+
+# MyBatis 配置：Mapper XML 路径与全局别名包
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.example.realtime.common.model
+  configuration:
+    map-underscore-to-camel-case: true
+    default-fetch-size: 200
+
+# Actuator 健康检查与指标暴露
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+# 业务自定义配置
+realtime:
+  consumer:
+    # 监听的 topic 正则。默认匹配所有 ods.* topic
+    topic-pattern: ods\..*
+    retry:
+      # 单条消息处理失败时的重试次数；默认 0 表示直接进入死信，不重试
+      attempts: 0
+      # 每次重试之间的间隔（毫秒）
+      interval-ms: 1000
+  topic-config:
+    # topic 配置内存缓存的刷新间隔（毫秒），默认 60 秒
+    refresh-interval-ms: 60000
+  replay:
+    # 重放 worker 总开关；故障演练或排障时可临时关闭
+    enabled: true
+    # worker 调度间隔（毫秒），默认 30 秒
+    poll-interval-ms: 30000
+    # 单次调度最多抢占的任务数
+    batch-size: 5
+    # 单条任务最大尝试次数（含本次）；超过后保持 FAILED，需要人工 reset
+    max-attempts: 3
+
+logging:
+  level:
+    root: INFO
+    com.example.realtime: INFO
+    org.apache.kafka: WARN

@@ -1,0 +1,9 @@
+# 默认按文本处理，结尾交给 git 自动转换
+* text=auto
+
+# Shell 脚本固定使用 LF（即使在 Windows 编辑后也保持 Unix 风格）
+*.sh text eol=lf
+
+# Windows 批处理保持 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf

@@ -1,0 +1,30 @@
+# Maven 构建产物
+target/
+*.jar
+*.war
+
+# Spring Boot 日志
+*.log
+logs/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Eclipse / VS Code
+.classpath
+.project
+.settings/
+.factorypath
+.vscode/
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# Flink 本地状态
+flink-checkpoints/
+flink-savepoints/

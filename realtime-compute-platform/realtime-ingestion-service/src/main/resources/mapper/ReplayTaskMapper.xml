@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.realtime.ingestion.mapper.ReplayTaskMapper">
+
+    <resultMap id="ReplayTaskMap" type="com.example.realtime.common.model.ReplayTask">
+        <id     column="id"           property="id"/>
+        <result column="topic"        property="topic"/>
+        <result column="partition_id" property="partitionId"/>
+        <result column="start_offset" property="startOffset"/>
+        <result column="end_offset"   property="endOffset"/>
+        <result column="status"       property="status"/>
+        <result column="attempts"     property="attempts"/>
+        <result column="error_msg"    property="errorMsg"/>
+        <result column="create_time"  property="createTime"/>
+        <result column="update_time"  property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Columns">
+        id, topic, partition_id, start_offset, end_offset, status, attempts, error_msg,
+        create_time, update_time
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO realtime_replay_task
+            (topic, partition_id, start_offset, end_offset, status, attempts, create_time, update_time)
+        VALUES
+            (#{topic}, #{partitionId}, #{startOffset}, #{endOffset}, 'NEW', 0, NOW(), NOW())
+    </insert>
+
+    <select id="queryAll" resultMap="ReplayTaskMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_replay_task
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="findById" resultMap="ReplayTaskMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_replay_task
+        WHERE id = #{id}
+    </select>
+
+    <select id="findPendingForClaim" resultMap="ReplayTaskMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_replay_task
+        WHERE status = 'NEW'
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="claim">
+        UPDATE realtime_replay_task
+        SET status     = 'RUNNING',
+            attempts   = attempts + 1,
+            update_time = NOW()
+        WHERE id = #{id} AND status = 'NEW'
+    </update>
+
+    <update id="markDone">
+        UPDATE realtime_replay_task
+        SET status     = 'DONE',
+            error_msg  = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="markFailed">
+        UPDATE realtime_replay_task
+        SET status     = 'FAILED',
+            error_msg  = #{errorMsg},
+            update_time = NOW()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+
+    <update id="reset">
+        UPDATE realtime_replay_task
+        SET status     = 'NEW',
+            error_msg  = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND status = 'FAILED'
+    </update>
+
+    <update id="cancel">
+        UPDATE realtime_replay_task
+        SET status     = 'CANCELED',
+            update_time = NOW()
+        WHERE id = #{id} AND status = 'NEW'
+    </update>
+
+</mapper>

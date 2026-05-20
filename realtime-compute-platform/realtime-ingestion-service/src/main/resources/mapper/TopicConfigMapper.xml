@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.realtime.ingestion.mapper.TopicConfigMapper">
+
+    <resultMap id="TopicConfigMap" type="com.example.realtime.common.model.TopicConfig">
+        <id     column="id"          property="id"/>
+        <result column="topic_name"  property="topicName"/>
+        <result column="table_name"  property="tableName"/>
+        <result column="pk_column"   property="pkColumn"/>
+        <result column="enabled"     property="enabled"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <select id="findAll" resultMap="TopicConfigMap">
+        SELECT id, topic_name, table_name, pk_column, enabled, create_time, update_time
+        FROM realtime_topic_config
+        ORDER BY id ASC
+    </select>
+
+    <select id="findEnabled" resultMap="TopicConfigMap">
+        SELECT id, topic_name, table_name, pk_column, enabled, create_time, update_time
+        FROM realtime_topic_config
+        WHERE enabled = 1
+        ORDER BY id ASC
+    </select>
+
+</mapper>

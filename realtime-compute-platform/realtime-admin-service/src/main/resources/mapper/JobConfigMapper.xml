@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.realtime.admin.mapper.JobConfigMapper">
+
+    <resultMap id="JobConfigMap" type="com.example.realtime.common.model.JobConfig">
+        <id     column="id"            property="id"/>
+        <result column="job_name"      property="jobName"/>
+        <result column="job_class"     property="jobClass"/>
+        <result column="jar_path"      property="jarPath"/>
+        <result column="program_args"  property="programArgs"/>
+        <result column="parallelism"   property="parallelism"/>
+        <result column="savepoint_dir" property="savepointDir"/>
+        <result column="flink_jar_id"  property="flinkJarId"/>
+        <result column="last_job_id"   property="lastJobId"/>
+        <result column="enabled"       property="enabled"/>
+        <result column="create_time"   property="createTime"/>
+        <result column="update_time"   property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Columns">
+        id, job_name, job_class, jar_path, program_args, parallelism,
+        savepoint_dir, flink_jar_id, last_job_id, enabled, create_time, update_time
+    </sql>
+
+    <select id="findAll" resultMap="JobConfigMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_job_config
+        ORDER BY id ASC
+    </select>
+
+    <select id="findById" resultMap="JobConfigMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_job_config
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByName" resultMap="JobConfigMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_job_config
+        WHERE job_name = #{jobName}
+    </select>
+
+    <update id="updateRuntimeInfo">
+        UPDATE realtime_job_config
+        SET flink_jar_id = #{flinkJarId},
+            last_job_id  = #{lastJobId},
+            update_time  = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+    <update id="clearRuntimeInfo">
+        UPDATE realtime_job_config
+        SET flink_jar_id = NULL,
+            last_job_id  = NULL,
+            update_time  = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
+</mapper>

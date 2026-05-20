@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.realtime.ingestion.mapper.DeadLetterMapper">
+
+    <resultMap id="DeadLetterMap" type="com.example.realtime.common.model.DeadLetter">
+        <id     column="id"           property="id"/>
+        <result column="topic"        property="topic"/>
+        <result column="partition_id" property="partitionId"/>
+        <result column="offset_id"    property="offsetId"/>
+        <result column="message_key"  property="messageKey"/>
+        <result column="message_body" property="messageBody"/>
+        <result column="error_type"   property="errorType"/>
+        <result column="error_msg"    property="errorMsg"/>
+        <result column="status"       property="status"/>
+        <result column="create_time"  property="createTime"/>
+        <result column="update_time"  property="updateTime"/>
+    </resultMap>
+
+    <sql id="Base_Columns">
+        id, topic, partition_id, offset_id, message_key, message_body, error_type, error_msg,
+        status, create_time, update_time
+    </sql>
+
+    <select id="queryByStatus" resultMap="DeadLetterMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_dead_letter
+        WHERE status = #{status}
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="queryAll" resultMap="DeadLetterMap">
+        SELECT <include refid="Base_Columns"/>
+        FROM realtime_dead_letter
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE realtime_dead_letter
+        SET status = #{status}, update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+</mapper>

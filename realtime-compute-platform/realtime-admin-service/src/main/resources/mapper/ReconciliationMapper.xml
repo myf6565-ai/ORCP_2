@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.realtime.admin.mapper.ReconciliationMapper">
+
+    <!--
+      表名通过 ${} 拼接，service 层保证只接受白名单中的 ODS 表名，
+      避免 SQL 注入；时间窗口走 #{} 参数化。
+    -->
+    <select id="aggregateOdsOffsets" resultType="java.util.LinkedHashMap">
+        SELECT kafka_topic                                AS kafka_topic,
+               kafka_partition                            AS kafka_partition,
+               MIN(kafka_offset)                          AS min_offset,
+               MAX(kafka_offset)                          AS max_offset,
+               COUNT(1)                                   AS row_count
+        FROM   ${table}
+        WHERE  sync_time &gt;= #{startTime}
+          AND  sync_time &lt;  #{endTime}
+          AND  kafka_topic IS NOT NULL
+        GROUP BY kafka_topic, kafka_partition
+    </select>
+
+    <select id="aggregateAdsOrderCityMinute" resultType="java.util.LinkedHashMap">
+        SELECT stat_minute        AS stat_minute,
+               city               AS city,
+               pay_order_count    AS pay_order_count,
+               pay_amount         AS pay_amount
+        FROM   ads_order_city_minute
+        WHERE  stat_minute &gt;= #{startTime}
+          AND  stat_minute &lt;  #{endTime}
+    </select>
+
+    <select id="reaggregateOdsOrderCityMinute" resultType="java.util.LinkedHashMap">
+        SELECT DATE_FORMAT(event_time, '%Y-%m-%d %H:%i:00') AS stat_minute,
+               city                                          AS city,
+               COUNT(1)                                      AS pay_order_count,
+               COALESCE(SUM(amount), 0)                      AS pay_amount
+        FROM   ods_order_info
+        WHERE  event_time &gt;= #{startTime}
+          AND  event_time &lt;  #{endTime}
+          AND  status      = 'PAYED'
+          AND  is_deleted  = 0
+        GROUP BY DATE_FORMAT(event_time, '%Y-%m-%d %H:%i:00'), city
+    </select>
+
+    <!--
+      多 ODS 关联场景：
+      ADS 端 (stat_minute, city, category) 三列聚合
+    -->
+    <select id="aggregateAdsVipPayCityMinute" resultType="java.util.LinkedHashMap">
+        SELECT stat_minute        AS stat_minute,
+               city               AS city,
+               category           AS category,
+               pay_order_count    AS pay_order_count,
+               pay_amount         AS pay_amount
+        FROM   ads_vip_pay_city_minute
+        WHERE  stat_minute &gt;= #{startTime}
+          AND  stat_minute &lt;  #{endTime}
+    </select>
+
+    <!--
+      多 ODS 关联场景：在 ODS 端按相同口径重聚合。
+      关键点：
+        1) 城市口径与 Flink 一致：COALESCE(u.city, o.city)。
+        2) VIP 过滤通过 ods_user_info.user_level = 'VIP' 完成。
+        3) 商品类目通过 ods_goods_info.category 关联。
+        4) 仅统计已支付且非逻辑删除的订单。
+        5) 用户 / 商品维表的 is_deleted 也需要过滤，避免脏数据进入对账。
+
+      INNER JOIN 与 LEFT JOIN 取舍：
+        - 用户表与 Flink 的 interval JOIN 等价采用 INNER JOIN（VIP 强匹配）。
+        - 商品表 Flink 用 LEFT JOIN（lookup miss 也可统计），ODS 这里也保持 LEFT JOIN，
+          类目缺失时 category 为 NULL，与 Flink 输出一致。
+    -->
+    <select id="reaggregateOdsVipPayCityMinute" resultType="java.util.LinkedHashMap">
+        SELECT DATE_FORMAT(o.event_time, '%Y-%m-%d %H:%i:00') AS stat_minute,
+               COALESCE(u.city, o.city)                        AS city,
+               g.category                                       AS category,
+               COUNT(1)                                         AS pay_order_count,
+               COALESCE(SUM(o.amount), 0)                       AS pay_amount
+        FROM       ods_order_info o
+        INNER JOIN ods_user_info  u  ON o.user_id  = u.user_id
+        LEFT  JOIN ods_goods_info g  ON o.goods_id = g.goods_id
+                                     AND (g.is_deleted = 0 OR g.is_deleted IS NULL)
+        WHERE o.event_time &gt;= #{startTime}
+          AND o.event_time &lt;  #{endTime}
+          AND o.status      = 'PAYED'
+          AND o.is_deleted  = 0
+          AND u.user_level  = 'VIP'
+          AND u.is_deleted  = 0
+        GROUP BY DATE_FORMAT(o.event_time, '%Y-%m-%d %H:%i:00'),
+                 COALESCE(u.city, o.city),
+                 g.category
+    </select>
+
+    <insert id="insertResult" parameterType="com.example.realtime.common.model.ReconciliationResult">
+        INSERT INTO realtime_reconciliation_result
+            (recon_type, target_name, bucket_key,
+             expected_count, actual_count,
+             expected_amount, actual_amount,
+             diff_count, diff_amount,
+             passed, error_msg, create_time)
+        VALUES
+            (#{reconType}, #{targetName}, #{bucketKey},
+             #{expectedCount}, #{actualCount},
+             #{expectedAmount}, #{actualAmount},
+             #{diffCount}, #{diffAmount},
+             #{passed}, #{errorMsg}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <insert id="batchInsertResults">
+        INSERT INTO realtime_reconciliation_result
+            (recon_type, target_name, bucket_key,
+             expected_count, actual_count,
+             expected_amount, actual_amount,
+             diff_count, diff_amount,
+             passed, error_msg, create_time)
+        VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.reconType}, #{row.targetName}, #{row.bucketKey},
+             #{row.expectedCount}, #{row.actualCount},
+             #{row.expectedAmount}, #{row.actualAmount},
+             #{row.diffCount}, #{row.diffAmount},
+             #{row.passed}, #{row.errorMsg}, CURRENT_TIMESTAMP)
+        </foreach>
+    </insert>
+
+    <resultMap id="ReconResultMap" type="com.example.realtime.common.model.ReconciliationResult">
+        <id     column="id"              property="id"/>
+        <result column="recon_type"      property="reconType"/>
+        <result column="target_name"     property="targetName"/>
+        <result column="bucket_key"      property="bucketKey"/>
+        <result column="expected_count"  property="expectedCount"/>
+        <result column="actual_count"    property="actualCount"/>
+        <result column="expected_amount" property="expectedAmount"/>
+        <result column="actual_amount"   property="actualAmount"/>
+        <result column="diff_count"      property="diffCount"/>
+        <result column="diff_amount"     property="diffAmount"/>
+        <result column="passed"          property="passed"/>
+        <result column="error_msg"       property="errorMsg"/>
+        <result column="create_time"     property="createTime"/>
+    </resultMap>
+
+    <select id="findRecent" resultMap="ReconResultMap">
+        SELECT id, recon_type, target_name, bucket_key,
+               expected_count, actual_count,
+               expected_amount, actual_amount,
+               diff_count, diff_amount,
+               passed, error_msg, create_time
+        FROM   realtime_reconciliation_result
+        <where>
+            <if test="reconType != null and reconType != ''">
+                AND recon_type = #{reconType}
+            </if>
+            <if test="targetName != null and targetName != ''">
+                AND target_name = #{targetName}
+            </if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

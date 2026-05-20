@@ -1,0 +1,12 @@
+# 开发环境配置：连接本地 OceanBase 与 Flink
+
+spring:
+  datasource:
+    url: jdbc:oceanbase://127.0.0.1:2881/realtime_db?useUnicode=true&characterEncoding=utf8
+    username: realtime_user
+    password: realtime_pwd
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+
+flink:
+  rest-url: http://127.0.0.1:8081

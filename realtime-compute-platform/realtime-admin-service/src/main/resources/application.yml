@@ -1,0 +1,67 @@
+# admin-service 主配置文件
+# 默认激活 dev profile，可通过 --spring.profiles.active=prod 覆盖
+
+server:
+  port: 18080
+
+spring:
+  application:
+    name: realtime-admin-service
+  profiles:
+    active: dev
+
+  # 数据源：连接 OceanBase MySQL 模式实例
+  datasource:
+    driver-class-name: com.oceanbase.jdbc.Driver
+    url: jdbc:oceanbase://127.0.0.1:2881/realtime_db?useUnicode=true&characterEncoding=utf8
+    username: realtime_user
+    password: realtime_pwd
+
+  # Kafka bootstrap（admin-service 仅用于对账时通过 AdminClient 查 offset，
+  # 不再启用消费者；复用与 ingestion-service 相同的键以保持一致）
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+
+# MyBatis 配置：Mapper XML 路径与全局别名包
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.example.realtime.common.model
+  configuration:
+    map-underscore-to-camel-case: true
+    default-fetch-size: 200
+
+# Actuator 健康检查与指标暴露
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+# Flink REST API 地址（由 FlinkJobService 使用）
+flink:
+  rest-url: http://127.0.0.1:8081
+
+# 对账 worker 配置
+realtime:
+  reconciliation:
+    worker:
+      enabled: true
+      fixed-delay-ms: 300000        # 默认 5 分钟跑一次
+      initial-delay-ms: 60000       # 启动后 1 分钟开始第一次
+      window-minutes: 5             # 每次对账的时间窗口长度
+      delay-minutes: 2              # 后退分钟数，避免取到正在写入的当前分钟
+      ods-tables: ods_order_info,ods_user_info
+      ads-tables: ads_order_city_minute,ads_vip_pay_city_minute
+    ods:
+      count-threshold: 0            # ODS 对账允许的差异条数
+    ads:
+      count-threshold: 0            # ADS 对账允许的差异条数
+      amount-threshold: 0.01        # ADS 对账允许的金额差（DECIMAL）
+
+logging:
+  level:
+    root: INFO
+    com.example.realtime: INFO

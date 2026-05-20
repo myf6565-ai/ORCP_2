@@ -1,0 +1,13 @@
+# 生产环境配置：连接信息必须通过环境变量注入，避免在配置文件中硬编码
+# 缺失任何一项时启动会失败，避免误用本地默认值。
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP}
+
+flink:
+  rest-url: ${FLINK_REST_URL}
